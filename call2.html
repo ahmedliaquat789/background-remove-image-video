@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Video Processor</title>
+    <style>
+        body {
+            margin: 20px;
+            font-family: Arial, sans-serif;
+        }
+        .form-group {
+            margin-bottom: 15px;
+        }
+        label {
+            display: block;
+            margin-bottom: 5px;
+        }
+        #downloadBtn {
+            display: none;
+            margin-top: 10px;
+        }
+        #statusMessage {
+            margin-top: 10px;
+        }
+    </style>
+</head>
+<body>
+    <h2>Video Background Processor</h2>
+    <form id="uploadForm">
+        <div class="form-group">
+            <label>Input Video:</label>
+            <input type="file" id="inputVideo" accept="video/*" required>
+        </div>
+
+        <div class="form-group">
+            <label>Background Type:</label>
+            <select id="bgType" required>
+                <option value="Color">Color</option>
+                <option value="Image">Image</option>
+                <option value="Video">Video</option>
+            </select>
+        </div>
+
+        <div class="form-group" id="colorGroup">
+            <label>Background Color:</label>
+            <input type="color" id="colorInput" value="#00FF00">
+        </div>
+
+        <div class="form-group" id="imageGroup" style="display: none;">
+            <label>Background Image:</label>
+            <input type="file" id="bgImage" accept="image/*">
+        </div>
+
+        <div class="form-group" id="videoGroup" style="display: none;">
+            <label>Background Video:</label>
+            <input type="file" id="bgVideo" accept="video/*">
+        </div>
+
+        <button type="submit">Process Video</button>
+    </form>
+
+    <div id="statusMessage"></div>
+    <button id="downloadBtn">Download Processed Video</button>
+
+    <script>
+        const API_URL = 'http://localhost:8000';
+        let currentTaskId = null;
+
+        // Show/hide appropriate input based on background type
+        document.getElementById('bgType').addEventListener('change', function(e) {
+            document.getElementById('colorGroup').style.display = 'none';
+            document.getElementById('imageGroup').style.display = 'none';
+            document.getElementById('videoGroup').style.display = 'none';
+
+            switch(e.target.value) {
+                case 'Color':
+                    document.getElementById('colorGroup').style.display = 'block';
+                    break;
+                case 'Image':
+                    document.getElementById('imageGroup').style.display = 'block';
+                    break;
+                case 'Video':
+                    document.getElementById('videoGroup').style.display = 'block';
+                    break;
+            }
+        });
+
+        document.getElementById('uploadForm').addEventListener('submit', async function(e) {
+            e.preventDefault();
+            
+            const formData = new FormData();
+            const bgType = document.getElementById('bgType').value;
+
+            // Add video file
+            formData.append('video', document.getElementById('inputVideo').files[0]);
+            formData.append('bg_type', bgType);
+
+            // Add background based on type
+            if (bgType === 'Color') {
+                formData.append('color', document.getElementById('colorInput').value);
+            } else if (bgType === 'Image') {
+                formData.append('background', document.getElementById('bgImage').files[0]);
+            } else if (bgType === 'Video') {
+                formData.append('background', document.getElementById('bgVideo').files[0]);
+            }
+
+            try {
+                const statusMsg = document.getElementById('statusMessage');
+                statusMsg.textContent = 'Uploading and processing...';
+                
+                const response = await fetch(`${API_URL}/process-video/`, {
+                    method: 'POST',
+                    body: formData
+                });
+
+                const data = await response.json();
+                currentTaskId = data.task_id;
+                
+                // Start polling for status
+                checkStatus();
+            } catch (error) {
+                document.getElementById('statusMessage').textContent = 'Error: ' + error.message;
+            }
+        });
+
+        async function checkStatus() {
+            if (!currentTaskId) return;
+
+            try {
+                const response = await fetch(`${API_URL}/status/${currentTaskId}`);
+                const data = await response.json();
+
+                const statusMsg = document.getElementById('statusMessage');
+                const downloadBtn = document.getElementById('downloadBtn');
+
+                if (data.status === 'completed') {
+                    statusMsg.textContent = 'Processing complete!';
+                    downloadBtn.style.display = 'block';
+                } else if (data.status === 'failed') {
+                    statusMsg.textContent = 'Error: ' + data.error;
+                } else {
+                    statusMsg.textContent = 'Processing...';
+                    setTimeout(checkStatus, 2000);
+                }
+            } catch (error) {
+                document.getElementById('statusMessage').textContent = 'Error checking status: ' + error.message;
+            }
+        }
+
+        document.getElementById('downloadBtn').addEventListener('click', function() {
+            if (currentTaskId) {
+                window.location.href = `${API_URL}/download/${currentTaskId}`;
+            }
+        });
+    </script>
+</body>
+</html>
